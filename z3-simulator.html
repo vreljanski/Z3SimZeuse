@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<title>Zuse Z3 — Simulator (1941)</title>
+<style>
+  :root {
+    --bg: #1a1612; --panel: #241f19; --panel2: #2d2620;
+    --copper: #c87f3a; --brass: #d9b06c; --dim: #8a7a66; --text: #e8ddc8;
+    --active: #ffb84d; --lamp-on: #ffd166; --lamp-off: #3a3128;
+    --err: #e05c4b; --ok: #9acd6a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+    font-family: 'Consolas', 'Courier New', monospace; font-size: 14px; }
+  h1 { margin: 0; font-size: 22px; color: var(--brass); letter-spacing: 1px; }
+  .sub { color: var(--dim); margin: 2px 0 14px; font-size: 12px; }
+
+  /* potpis + jezik, gore desno */
+  #brend { position: fixed; top: 10px; right: 14px; display: flex; align-items: center; gap: 8px; z-index: 20; }
+  #brend img { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(200,60,40,.45)); }
+  #brend button { padding: 3px 7px; font-size: 11px; }
+  #brend button.aktivan { background: var(--copper); color: #1a1208; font-weight: bold; }
+
+  .panel { background: var(--panel); border: 1px solid #4a3d2e; border-radius: 8px;
+    padding: 10px 12px; position: relative; }
+  .panel h2 { margin: 0 0 8px; font-size: 13px; color: var(--copper);
+    text-transform: uppercase; letter-spacing: 1px; }
+  .panel.aktivna { border-color: var(--active); box-shadow: 0 0 14px rgba(255,184,77,.25); }
+  .panel.aktivna h2 { color: var(--active); }
+
+  .info { display: inline-block; cursor: help; color: var(--dim);
+    border: 1px solid var(--dim); border-radius: 50%; width: 15px; height: 15px;
+    line-height: 13px; text-align: center; font-size: 10px; margin-left: 6px;
+    position: relative; vertical-align: 2px; }
+  .info:hover::after { content: attr(data-tip); position: absolute; left: 50%;
+    transform: translateX(-50%); bottom: 22px; width: 270px; z-index: 10;
+    background: #0f0c09; color: var(--text); border: 1px solid var(--copper);
+    border-radius: 6px; padding: 8px 10px; font-size: 11.5px; line-height: 1.45;
+    text-transform: none; letter-spacing: 0; font-weight: normal; white-space: normal; }
+
+  #trakaWrap { overflow-x: auto; padding: 6px 0; }
+  #traka { display: flex; gap: 2px; min-height: 96px; }
+  .okvir { background: #161310; border: 1px solid #3a3128; border-radius: 3px;
+    min-width: 64px; padding: 5px 4px 3px; text-align: center; flex-shrink: 0; transition: all .2s; }
+  .okvir.tekuca { border-color: var(--active); background: #2b2114; box-shadow: 0 0 10px rgba(255,184,77,.35); }
+  .okvir.gotova { opacity: .45; }
+  .perf { display: flex; justify-content: space-between; padding: 0 4px; }
+  .perf span { width: 5px; height: 5px; border-radius: 50%; background: #0a0806; border: 1px solid #443a2c; }
+  .rupe { display: flex; justify-content: center; gap: 3px; margin: 5px 0; }
+  .rupa { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #5a4c38; }
+  .rupa.b { background: var(--brass); border-color: var(--brass); }
+  .okvir .ime { font-size: 10px; color: var(--dim); }
+  .okvir.tekuca .ime { color: var(--active); font-weight: bold; }
+
+  .mreza { display: grid; grid-template-columns: 1.1fr 1.5fr 1.2fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 900px) { .mreza { grid-template-columns: 1fr; } }
+
+  #dekoder { min-height: 56px; font-size: 12.5px; line-height: 1.5; color: var(--brass); }
+  #dekoder .op { color: var(--active); font-weight: bold; }
+
+  .reg { background: var(--panel2); border-radius: 6px; padding: 7px 9px; margin-bottom: 7px; }
+  .reg .naziv { color: var(--copper); font-size: 12px; }
+  .reg .vrednost { font-size: 19px; }
+  .reg .fp { font-size: 10.5px; color: var(--dim); margin-top: 2px; word-break: break-all; }
+  .reg .fp b { color: var(--brass); font-weight: normal; }
+  .reg.bljesak { animation: bljesak .5s; }
+  @keyframes bljesak { 0% { background: #4a3417; } 100% { background: var(--panel2); } }
+
+  #releji { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .relej { width: 22px; height: 30px; border-radius: 3px;
+    background: linear-gradient(#3a3128, #241f19); border: 1px solid #5a4c38; position: relative; }
+  .relej::after { content: ''; position: absolute; left: 4px; right: 4px; top: 5px; height: 4px;
+    background: var(--dim); border-radius: 2px; transform-origin: left center; transition: transform .12s; }
+  .relej.on::after { transform: rotate(22deg); background: var(--active); }
+  .relej.on { border-color: var(--copper); box-shadow: 0 0 6px rgba(200,127,58,.5); }
+  #skljoc { color: var(--dim); font-size: 11px; margin-top: 6px; }
+
+  .mem { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cel { background: var(--panel2); border-radius: 5px; padding: 5px 7px; border: 1px solid transparent; }
+  .cel.bljesak { animation: bljesak .5s; border-color: var(--copper); }
+  .cel .adr { color: var(--copper); font-size: 10px; }
+  .cel input { width: 100%; background: transparent; border: none; color: var(--text);
+    font-family: inherit; font-size: 15px; outline: none; }
+  .cel .bin { font-size: 9.5px; color: var(--dim); word-break: break-all; }
+
+  #lampe { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #sijalice { display: flex; gap: 6px; }
+  .sij { width: 16px; height: 16px; border-radius: 50%; background: var(--lamp-off); border: 1px solid #5a4c38; }
+  .sij.on { background: var(--lamp-on); box-shadow: 0 0 10px var(--lamp-on); border-color: var(--brass); }
+  #rezultat { font-size: 24px; color: var(--lamp-on); min-width: 120px; }
+  #rezultat.greska { color: var(--err); }
+
+  .kontrole { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  button, select { background: var(--panel2); color: var(--brass);
+    border: 1px solid var(--copper); border-radius: 5px; padding: 7px 14px;
+    font-family: inherit; font-size: 13px; cursor: pointer; }
+  button:hover { background: #3a2f22; }
+  button.glavno { background: var(--copper); color: #1a1208; font-weight: bold; }
+  button.glavno:hover { background: var(--brass); }
+
+  .donji { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 900px) { .donji { grid-template-columns: 1fr; } }
+  textarea { width: 100%; height: 150px; background: #161310; color: var(--text);
+    border: 1px solid #4a3d2e; border-radius: 6px; padding: 8px;
+    font-family: inherit; font-size: 13px; resize: vertical; }
+  #dnevnik { font-size: 12px; color: var(--dim); line-height: 1.6; height: 150px; overflow-y: auto; }
+  #dnevnik .nova { color: var(--brass); }
+  .legenda { font-size: 11.5px; color: var(--dim); line-height: 1.7; margin-top: 8px; }
+  .legenda b { color: var(--brass); font-weight: normal; }
+</style>
+</head>
+<body>
+
+<div id="brend">
+  <button data-j="sr">SR</button><button data-j="en">EN</button><button data-j="de">DE</button>
+  <img src="mark.png" alt="sig" title="🐉">
+</div>
+
+<h1>⚙ ZUSE Z3 — SIMULATOR</h1>
+<p class="sub" id="tSub"></p>
+
+<div class="panel" id="pTraka">
+  <h2><span id="tTrakaH"></span><span class="info" id="tipTraka"></span></h2>
+  <div id="trakaWrap"><div id="traka"></div></div>
+</div>
+
+<div class="mreza">
+  <div class="panel" id="pKontrola">
+    <h2><span id="tKontrolaH"></span><span class="info" id="tipKontrola"></span></h2>
+    <div id="dekoder"></div>
+    <div class="legenda" id="tLegenda"></div>
+  </div>
+
+  <div class="panel" id="pRacun">
+    <h2><span id="tRacunH"></span><span class="info" id="tipRacun"></span></h2>
+    <div class="reg" id="regR1"><div class="naziv">R1</div><div class="vrednost" id="r1v">—</div><div class="fp" id="r1fp"></div></div>
+    <div class="reg" id="regR2"><div class="naziv">R2</div><div class="vrednost" id="r2v">—</div><div class="fp" id="r2fp"></div></div>
+    <div class="naziv" style="color:var(--copper);font-size:12px;"><span id="tRelejiH"></span><span class="info" id="tipReleji"></span></div>
+    <div id="releji"></div>
+    <div id="skljoc"></div>
+  </div>
+
+  <div class="panel" id="pMem">
+    <h2><span id="tMemH"></span><span class="info" id="tipMem"></span></h2>
+    <div class="mem" id="memMreza"></div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:10px;" id="pIzlaz">
+  <h2><span id="tIzlazH"></span><span class="info" id="tipIzlaz"></span></h2>
+  <div id="lampe">
+    <div id="sijalice"></div>
+    <div id="rezultat">—</div>
+    <span id="status" style="color:var(--dim);font-size:12px;"></span>
+  </div>
+</div>
+
+<div class="kontrole">
+  <select id="primeri"><option value="0"></option><option value="1"></option><option value="2"></option></select>
+  <button id="btnUcitaj"></button>
+  <button id="btnKorak" class="glavno"></button>
+  <button id="btnPokreni"></button>
+  <button id="btnReset"></button>
+</div>
+
+<div class="donji">
+  <div class="panel"><h2><span id="tEditorH"></span><span class="info" id="tipEditor"></span></h2>
+    <textarea id="editor" spellcheck="false"></textarea></div>
+  <div class="panel"><h2 id="tDnevnikH"></h2><div id="dnevnik"></div></div>
+</div>
+
+<p class="sub" id="tFooter" style="margin-top:12px;"></p>
+
+<script>
+'use strict';
+
+// ===================== instrukcije: kanonski (interno uvek srpski) =====================
+const OPS = {
+  'UČITAJ':  { zuse: 'Pr z', arg: true,  kod: 0b11000000 },
+  'SAČUVAJ': { zuse: 'Ps z', arg: true,  kod: 0b10000000 },
+  'SABERI':  { zuse: 'Ls1',  arg: false, kod: 0b01100000 },
+  'ODUZMI':  { zuse: 'Ls2',  arg: false, kod: 0b01101000 },
+  'POMNOŽI': { zuse: 'Lm',   arg: false, kod: 0b01001000 },
+  'PODELI':  { zuse: 'Li',   arg: false, kod: 0b01011000 },
+  'KOREN':   { zuse: 'Lw',   arg: false, kod: 0b01010100 },
+  'PRIKAŽI': { zuse: 'Ld',   arg: false, kod: 0b01111000 },
+};
+// prikazna imena po jeziku
+const IME = {
+  sr: { 'UČITAJ':'UČITAJ','SAČUVAJ':'SAČUVAJ','SABERI':'SABERI','ODUZMI':'ODUZMI','POMNOŽI':'POMNOŽI','PODELI':'PODELI','KOREN':'KOREN','PRIKAŽI':'PRIKAŽI' },
+  en: { 'UČITAJ':'LOAD','SAČUVAJ':'STORE','SABERI':'ADD','ODUZMI':'SUB','POMNOŽI':'MUL','PODELI':'DIV','KOREN':'SQRT','PRIKAŽI':'SHOW' },
+  de: { 'UČITAJ':'LADE','SAČUVAJ':'SPEICHERE','SABERI':'ADDIERE','ODUZMI':'SUBTRAHIERE','POMNOŽI':'MULTIPLIZIERE','PODELI':'DIVIDIERE','KOREN':'WURZEL','PRIKAŽI':'ZEIGE' },
+};
+// parser prima SVA imena svih jezika + ASCII varijante
+const ALIAS = { 'UCITAJ':'UČITAJ','SACUVAJ':'SAČUVAJ','POMNOZI':'POMNOŽI','PRIKAZI':'PRIKAŽI' };
+for (const j of ['sr','en','de']) for (const k in IME[j]) ALIAS[IME[j][k]] = k;
+
+// ===================== prevodi =====================
+const L = {
+sr: {
+  sub: 'Prvi programabilan računar na svetu · Berlin, 12. maj 1941. · 2600 telefonskih releja · uništen u bombardovanju 1943.',
+  trakaH: 'Bušena traka — Programmwerk',
+  trakaTip: 'Program NIJE u mašini, nego na bušenoj 35mm filmskoj traci — Zuse je zbog ratne nestašice koristio otpad iz bioskopa. Koncept: program odvojen od mašine. Rupe = binarni kod instrukcije.',
+  kontrolaH: 'Kontrolna jedinica',
+  kontrolaTip: 'Čita rupe sa trake, dekodira instrukciju i diriguje ostalim jedinicama. Z3 je imao i detekciju nedozvoljenih operacija (deljenje nulom, koren negativnog) — izuzeci, 1941. godine!',
+  racunH: 'Aritmetika — Rechenwerk',
+  racunTip: 'Računa u binarnom floating point formatu (znak · eksponent · mantisa) — 30+ godina pre IEEE 754. Prvo učitavanje puni R1, drugo R2; rezultat operacije ostaje u R1.',
+  relejiH: 'Releji',
+  relejiTip: 'Pravi Z3: ~2600 telefonskih releja (600 u aritmetici, 1400 u memoriji). Bez elektronki i tranzistora — čista elektromehanika koja škljoca.',
+  memH: 'Memorija — Speicherwerk',
+  memTip: 'Pravi Z3: 64 reči po 22 bita. Ovde 8. Sve binarno — dok je ENIAC (1946!) radio decimalno, Zuse je binarni sistem izabrao 1936, u dnevnoj sobi roditelja. Klikni na vrednost da je promeniš.',
+  izlazH: 'Izlaz — konzola sa sijalicama',
+  izlazTip: 'Z3 je rezultat prikazivao na panelu sa sijalicama, a unos primao sa decimalne tastature. Operater je bio jedini „monitor".',
+  editorH: 'Tvoja traka (piši program)',
+  editorTip: 'Jedna instrukcija po redu. # je komentar. Radi i bez kvačica, i na sva tri jezika (LOAD, LADE...). Klikni „Učitaj na traku".',
+  dnevnikH: 'Dnevnik mašine',
+  footer: 'Zuse je sve smislio sam, u izolaciji — nije znao ni za Babbagea ni za Turinga. Država je projekat ocenila kao „nije ratno bitan". Z3 je izgoreo 1943; slavu „prvog računara" je 1946. pokupio ENIAC. Zuseov Plankalkül (1945) — prvi viši programski jezik — implementiran je tek 2000.',
+  primeri: ['Primer: (a+b)·c', 'Primer: hipotenuza √(a²+b²)', 'Primer: površina kruga π·r²'],
+  komentari: [
+    ['(a+b)·c   a=mem0, b=mem1, c=mem2', 'međurezultat'],
+    ['hipotenuza √(a²+b²)   a=mem0, b=mem1'],
+    ['površina kruga π·r²   r=mem0, π=mem1'],
+  ],
+  btnUcitaj: 'Učitaj na traku', btnKorak: '▸ Korak', btnPokreni: '▶ Pokreni', btnPauza: '⏸ Pauza', btnReset: '↺ Resetuj',
+  skljoc: n => `škljocaja: ${n}`,
+  pocetak: 'Traka ubačena. Pritisni <b>KORAK</b> ili <b>POKRENI</b>.',
+  dekod: (ime, zuse, opis) => `Traka → čitam rupe → dekodirano: <span class="op">${ime}</span> (Zuse: ${zuse})<br>${opis}`,
+  opisi: { 'UČITAJ':'čitam memoriju[z] u registar','SAČUVAJ':'pišem R1 u memoriju[z]','SABERI':'R1 ← R1 + R2','ODUZMI':'R1 ← R1 − R2','POMNOŽI':'R1 ← R1 × R2','PODELI':'R1 ← R1 ÷ R2','KOREN':'R1 ← √R1','PRIKAŽI':'palim sijalice sa R1' },
+  logUcitaj: (z, v, r) => `mem[${z}]=${v} → ${r}`,
+  logSacuvaj: (v, z) => `R1=${v} → mem[${z}]; registri se prazne`,
+  logOp: (a, zn, b, r) => `${a} ${zn} ${b} = ${r} (u R1)`,
+  logKoren: (a, r) => `√${a} = ${r} (u R1)`,
+  logPrikazi: v => `sijalice pokazuju ${v}`,
+  kraj: 'Kraj trake. Mašina staje (i hladi releje).',
+  statusKraj: '✓ traka je prošla do kraja',
+  greske: { sacuvaj: 'SAČUVAJ bez vrednosti u R1', op: i => i + ' traži pune R1 i R2', nula: 'deljenje nulom — Z3 bi upalio lampicu izuzetka', koren: 'koren negativnog broja — Z3 izuzetak', prikazi: 'PRIKAŽI bez vrednosti u R1' },
+  greskaRec: 'GREŠKA', greskaLog: 'GREŠKA: ',
+  parsGreska: 'Greška u programu — ', red: 'red', nepoznata: 'nepoznata instrukcija', adresa: 'traži adresu 0–7', prazna: 'traka je prazna',
+  znak: 'znak', eksp: 'eksp', mantisa: 'mantisa',
+},
+en: {
+  sub: "The world's first programmable computer · Berlin, 12 May 1941 · 2,600 telephone relays · destroyed in the 1943 bombing.",
+  trakaH: 'Punched tape — Programmwerk',
+  trakaTip: 'The program is NOT inside the machine — it lives on punched 35mm film stock; wartime shortages made Zuse use discarded cinema film. Concept: program separated from machine. Holes = binary instruction code.',
+  kontrolaH: 'Control unit',
+  kontrolaTip: 'Reads the holes, decodes the instruction and conducts the other units. Z3 even detected illegal operations (division by zero, root of a negative) — exceptions, in 1941!',
+  racunH: 'Arithmetic — Rechenwerk',
+  racunTip: 'Computes in binary floating point (sign · exponent · mantissa) — 30+ years before IEEE 754. First load fills R1, second R2; the result of an operation stays in R1.',
+  relejiH: 'Relays',
+  relejiTip: 'The real Z3: ~2,600 telephone relays (600 arithmetic, 1,400 memory). No vacuum tubes, no transistors — pure clicking electromechanics.',
+  memH: 'Memory — Speicherwerk',
+  memTip: 'Real Z3: 64 words of 22 bits. Shown here: 8. All binary — while ENIAC (1946!) still worked in decimal, Zuse chose binary in 1936, in his parents’ living room. Click a value to edit it.',
+  izlazH: 'Output — lamp console',
+  izlazTip: 'Z3 displayed results on a panel of lamps and took input from a decimal keyboard. The operator was the only "monitor".',
+  editorH: 'Your tape (write a program)',
+  editorTip: 'One instruction per line. # is a comment. Works in all three languages (LOAD, LADE, UČITAJ...). Click "Load onto tape".',
+  dnevnikH: 'Machine log',
+  footer: 'Zuse invented all of it alone, in isolation — he knew of neither Babbage nor Turing. The state rated the project "not war-essential". Z3 burned in 1943; ENIAC took the "first computer" fame in 1946. Zuse’s Plankalkül (1945) — the first high-level language — was implemented only in 2000.',
+  primeri: ['Example: (a+b)·c', 'Example: hypotenuse √(a²+b²)', 'Example: circle area π·r²'],
+  komentari: [
+    ['(a+b)·c   a=mem0, b=mem1, c=mem2', 'intermediate result'],
+    ['hypotenuse √(a²+b²)   a=mem0, b=mem1'],
+    ['circle area π·r²   r=mem0, π=mem1'],
+  ],
+  btnUcitaj: 'Load onto tape', btnKorak: '▸ Step', btnPokreni: '▶ Run', btnPauza: '⏸ Pause', btnReset: '↺ Reset',
+  skljoc: n => `clicks: ${n}`,
+  pocetak: 'Tape loaded. Press <b>STEP</b> or <b>RUN</b>.',
+  dekod: (ime, zuse, opis) => `Tape → reading holes → decoded: <span class="op">${ime}</span> (Zuse: ${zuse})<br>${opis}`,
+  opisi: { 'UČITAJ':'reading memory[z] into a register','SAČUVAJ':'writing R1 to memory[z]','SABERI':'R1 ← R1 + R2','ODUZMI':'R1 ← R1 − R2','POMNOŽI':'R1 ← R1 × R2','PODELI':'R1 ← R1 ÷ R2','KOREN':'R1 ← √R1','PRIKAŽI':'lighting the lamps with R1' },
+  logUcitaj: (z, v, r) => `mem[${z}]=${v} → ${r}`,
+  logSacuvaj: (v, z) => `R1=${v} → mem[${z}]; registers cleared`,
+  logOp: (a, zn, b, r) => `${a} ${zn} ${b} = ${r} (in R1)`,
+  logKoren: (a, r) => `√${a} = ${r} (in R1)`,
+  logPrikazi: v => `lamps show ${v}`,
+  kraj: 'End of tape. The machine stops (and cools its relays).',
+  statusKraj: '✓ tape ran to the end',
+  greske: { sacuvaj: 'STORE with empty R1', op: i => i + ' needs both R1 and R2', nula: 'division by zero — Z3 would light the exception lamp', koren: 'root of a negative — Z3 exception', prikazi: 'SHOW with empty R1' },
+  greskaRec: 'ERROR', greskaLog: 'ERROR: ',
+  parsGreska: 'Program error — ', red: 'line', nepoznata: 'unknown instruction', adresa: 'needs address 0–7', prazna: 'tape is empty',
+  znak: 'sign', eksp: 'exp', mantisa: 'mantissa',
+},
+de: {
+  sub: 'Der erste programmierbare Computer der Welt · Berlin, 12. Mai 1941 · 2.600 Telefonrelais · 1943 im Bombenangriff zerstört.',
+  trakaH: 'Lochstreifen — Programmwerk',
+  trakaTip: 'Das Programm steckt NICHT in der Maschine, sondern auf gelochtem 35mm-Filmstreifen — wegen Kriegsmangel nutzte Zuse Kinoabfall. Konzept: Programm getrennt von der Maschine. Löcher = binärer Befehlscode.',
+  kontrolaH: 'Leitwerk',
+  kontrolaTip: 'Liest die Löcher, dekodiert den Befehl und dirigiert die anderen Werke. Die Z3 erkannte sogar unzulässige Operationen (Division durch Null, Wurzel aus Negativem) — Ausnahmen, im Jahr 1941!',
+  racunH: 'Rechenwerk',
+  racunTip: 'Rechnet binär in Gleitkomma (Vorzeichen · Exponent · Mantisse) — 30+ Jahre vor IEEE 754. Das erste Laden füllt R1, das zweite R2; das Ergebnis bleibt in R1.',
+  relejiH: 'Relais',
+  relejiTip: 'Die echte Z3: ~2.600 Telefonrelais (600 Rechenwerk, 1.400 Speicher). Keine Röhren, keine Transistoren — pure klackende Elektromechanik.',
+  memH: 'Speicherwerk',
+  memTip: 'Echte Z3: 64 Wörter à 22 Bit. Hier: 8. Alles binär — während ENIAC (1946!) noch dezimal rechnete, wählte Zuse 1936 das Binärsystem, im Wohnzimmer seiner Eltern. Wert anklicken zum Ändern.',
+  izlazH: 'Ausgabe — Lampenfeld',
+  izlazTip: 'Die Z3 zeigte Ergebnisse auf einem Lampenfeld und nahm Eingaben über eine Dezimaltastatur an. Der Operator war der einzige „Monitor".',
+  editorH: 'Dein Streifen (Programm schreiben)',
+  editorTip: 'Ein Befehl pro Zeile. # ist Kommentar. Funktioniert in allen drei Sprachen (LADE, LOAD, UČITAJ...). Klicke „Auf Streifen stanzen".',
+  dnevnikH: 'Maschinenprotokoll',
+  footer: 'Zuse erfand alles allein, in Isolation — er kannte weder Babbage noch Turing. Der Staat stufte das Projekt als „nicht kriegswichtig" ein. Die Z3 verbrannte 1943; den Ruhm des „ersten Computers" holte sich 1946 ENIAC. Zuses Plankalkül (1945) — die erste höhere Programmiersprache — wurde erst 2000 implementiert.',
+  primeri: ['Beispiel: (a+b)·c', 'Beispiel: Hypotenuse √(a²+b²)', 'Beispiel: Kreisfläche π·r²'],
+  komentari: [
+    ['(a+b)·c   a=mem0, b=mem1, c=mem2', 'Zwischenergebnis'],
+    ['Hypotenuse √(a²+b²)   a=mem0, b=mem1'],
+    ['Kreisfläche π·r²   r=mem0, π=mem1'],
+  ],
+  btnUcitaj: 'Auf Streifen stanzen', btnKorak: '▸ Schritt', btnPokreni: '▶ Start', btnPauza: '⏸ Pause', btnReset: '↺ Zurücksetzen',
+  skljoc: n => `Klicks: ${n}`,
+  pocetak: 'Streifen eingelegt. Drücke <b>SCHRITT</b> oder <b>START</b>.',
+  dekod: (ime, zuse, opis) => `Streifen → lese Löcher → dekodiert: <span class="op">${ime}</span> (Zuse: ${zuse})<br>${opis}`,
+  opisi: { 'UČITAJ':'lese Speicher[z] in ein Register','SAČUVAJ':'schreibe R1 in Speicher[z]','SABERI':'R1 ← R1 + R2','ODUZMI':'R1 ← R1 − R2','POMNOŽI':'R1 ← R1 × R2','PODELI':'R1 ← R1 ÷ R2','KOREN':'R1 ← √R1','PRIKAŽI':'zünde die Lampen mit R1' },
+  logUcitaj: (z, v, r) => `Speicher[${z}]=${v} → ${r}`,
+  logSacuvaj: (v, z) => `R1=${v} → Speicher[${z}]; Register geleert`,
+  logOp: (a, zn, b, r) => `${a} ${zn} ${b} = ${r} (in R1)`,
+  logKoren: (a, r) => `√${a} = ${r} (in R1)`,
+  logPrikazi: v => `Lampen zeigen ${v}`,
+  kraj: 'Ende des Streifens. Die Maschine hält (und kühlt ihre Relais).',
+  statusKraj: '✓ Streifen lief bis zum Ende',
+  greske: { sacuvaj: 'SPEICHERE mit leerem R1', op: i => i + ' braucht volle R1 und R2', nula: 'Division durch Null — die Z3 würde die Ausnahmelampe zünden', koren: 'Wurzel aus Negativem — Z3-Ausnahme', prikazi: 'ZEIGE mit leerem R1' },
+  greskaRec: 'FEHLER', greskaLog: 'FEHLER: ',
+  parsGreska: 'Programmfehler — ', red: 'Zeile', nepoznata: 'unbekannter Befehl', adresa: 'braucht Adresse 0–7', prazna: 'Streifen ist leer',
+  znak: 'Vorz.', eksp: 'Exp', mantisa: 'Mantisse',
+},
+};
+
+let jezik = localStorage.getItem('z3jezik') || 'sr';
+const T = () => L[jezik];
+const ime = k => IME[jezik][k];
+
+// ===================== primeri (programi se generišu u tekućem jeziku) =====================
+const PRIMERI_MEM = [ [3,4,5,0,0,0,0,0], [3,4,0,0,0,0,0,0], [2,3.14159,0,0,0,0,0,0] ];
+function primerTekst(idx) {
+  const k = T().komentari[idx]; const I = IME[jezik];
+  if (idx === 0) return `# ${k[0]}\n${I['UČITAJ']} 0\n${I['UČITAJ']} 1\n${I['SABERI']}\n${I['SAČUVAJ']} 3   # ${k[1]}\n${I['UČITAJ']} 3\n${I['UČITAJ']} 2\n${I['POMNOŽI']}\n${I['PRIKAŽI']}`;
+  if (idx === 1) return `# ${k[0]}\n${I['UČITAJ']} 0\n${I['UČITAJ']} 0\n${I['POMNOŽI']}\n${I['SAČUVAJ']} 3\n${I['UČITAJ']} 1\n${I['UČITAJ']} 1\n${I['POMNOŽI']}\n${I['SAČUVAJ']} 4\n${I['UČITAJ']} 3\n${I['UČITAJ']} 4\n${I['SABERI']}\n${I['KOREN']}\n${I['PRIKAŽI']}`;
+  return `# ${k[0]}\n${I['UČITAJ']} 0\n${I['UČITAJ']} 0\n${I['POMNOŽI']}\n${I['SAČUVAJ']} 3\n${I['UČITAJ']} 3\n${I['UČITAJ']} 1\n${I['POMNOŽI']}\n${I['PRIKAŽI']}`;
+}
+
+// ===================== stanje =====================
+const S = { tape: [], pc: 0, r1: null, r2: null, nextLoad: 1,
+  mem: [0,0,0,0,0,0,0,0], zavrseno: false, greska: false, timer: null, skljoc: 0 };
+
+// ===================== parsiranje =====================
+function parsiraj(txt) {
+  const tape = [];
+  txt.split('\n').forEach((lin, i) => {
+    let l = lin.split('#')[0].trim();
+    if (!l) return;
+    const d = l.toUpperCase().split(/\s+/);
+    let im = ALIAS[d[0]] || d[0];
+    const op = OPS[im];
+    if (!op) throw `${T().red} ${i+1}: ${T().nepoznata} "${d[0]}"`;
+    let arg = null;
+    if (op.arg) {
+      arg = parseInt(d[1], 10);
+      if (isNaN(arg) || arg < 0 || arg > 7) throw `${T().red} ${i+1}: ${ime(im)} ${T().adresa}`;
+    }
+    tape.push({ ime: im, arg });
+  });
+  if (!tape.length) throw T().prazna;
+  return tape;
+}
+
+// ===================== fp prikaz =====================
+function fpPrikaz(v) {
+  if (v === null) return '';
+  const t = T();
+  if (v === 0) return `${t.znak} <b>+</b> · ${t.eksp} <b>0000000</b> · ${t.mantisa} <b>0…</b>`;
+  const a = Math.abs(v), e = Math.floor(Math.log2(a)), m = a / Math.pow(2, e);
+  let mb = '1.', f = m - 1;
+  for (let i = 0; i < 14; i++) { f *= 2; mb += (f >= 1 ? '1' : '0'); if (f >= 1) f -= 1; }
+  const eb = (e < 0 ? '−' : '') + Math.abs(e).toString(2).padStart(7, '0');
+  return `${t.znak} <b>${v < 0 ? '−' : '+'}</b> · ${t.eksp} <b>${eb}</b> (2^${e}) · ${t.mantisa} <b>${mb}</b>`;
+}
+function binKratko(v) {
+  if (v === 0) return '0₂';
+  const a = Math.abs(v), e = Math.floor(Math.log2(a)), m = a / Math.pow(2, e);
+  let mb = '1.', f = m - 1;
+  for (let i = 0; i < 8; i++) { f *= 2; mb += (f >= 1 ? '1' : '0'); if (f >= 1) f -= 1; }
+  return `${v < 0 ? '−' : ''}${mb}₂ ×2^${e}`;
+}
+const fmt = v => v === null ? '—' : String(Math.round(v * 100000) / 100000);
+
+// ===================== render =====================
+const $ = id => document.getElementById(id);
+
+function crtajTraku() {
+  const t = $('traka'); t.innerHTML = '';
+  S.tape.forEach((ins, i) => {
+    const op = OPS[ins.ime];
+    let kod = op.kod;
+    if (op.arg) kod = (kod & 0b11000000) | (ins.arg & 0b00111111);
+    const o = document.createElement('div');
+    o.className = 'okvir' + (i === S.pc && !S.zavrseno ? ' tekuca' : '') + (i < S.pc ? ' gotova' : '');
+    const rupe = [...Array(8)].map((_, b) => `<span class="rupa${(kod >> (7-b)) & 1 ? ' b' : ''}"></span>`).join('');
+    o.innerHTML = `<div class="perf"><span></span><span></span><span></span></div>
+      <div class="rupe">${rupe}</div>
+      <div class="perf"><span></span><span></span><span></span></div>
+      <div class="ime">${ime(ins.ime)}${ins.arg !== null ? ' ' + ins.arg : ''}</div>`;
+    t.appendChild(o);
+  });
+  const tek = t.querySelector('.tekuca');
+  if (tek) tek.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+function crtajRegistre(bl) {
+  $('r1v').textContent = fmt(S.r1); $('r2v').textContent = fmt(S.r2);
+  $('r1fp').innerHTML = fpPrikaz(S.r1); $('r2fp').innerHTML = fpPrikaz(S.r2);
+  if (bl) { const el = $(bl); el.classList.remove('bljesak'); void el.offsetWidth; el.classList.add('bljesak'); }
+}
+
+function crtajMem(bl) {
+  const m = $('memMreza');
+  if (!m.children.length) {
+    S.mem.forEach((_, i) => {
+      const c = document.createElement('div');
+      c.className = 'cel'; c.id = 'cel' + i;
+      c.innerHTML = `<div class="adr">mem[${i}]</div><input id="memIn${i}"><div class="bin" id="memBin${i}"></div>`;
+      m.appendChild(c);
+    });
+    S.mem.forEach((_, i) => $('memIn' + i).addEventListener('change', e => {
+      const v = parseFloat(e.target.value.replace(',', '.'));
+      S.mem[i] = isNaN(v) ? 0 : v; crtajMem();
+    }));
+  }
+  S.mem.forEach((v, i) => {
+    const inp = $('memIn' + i);
+    if (document.activeElement !== inp) inp.value = fmt(v);
+    $('memBin' + i).textContent = binKratko(v);
+  });
+  if (bl !== undefined) { const c = $('cel' + bl); c.classList.remove('bljesak'); void c.offsetWidth; c.classList.add('bljesak'); }
+}
+
+function crtajReleje(radi) {
+  const r = $('releji');
+  if (!r.children.length) for (let i = 0; i < 16; i++) { const d = document.createElement('div'); d.className = 'relej'; r.appendChild(d); }
+  [...r.children].forEach(d => {
+    if (radi && Math.random() < .6) { d.classList.toggle('on'); S.skljoc++; }
+    else if (!radi) d.classList.remove('on');
+  });
+  $('skljoc').textContent = T().skljoc(S.skljoc);
+}
+
+function crtajLampe(v, gr) {
+  const s = $('sijalice');
+  if (!s.children.length) for (let i = 0; i < 12; i++) { const d = document.createElement('div'); d.className = 'sij'; s.appendChild(d); }
+  const rez = $('rezultat');
+  if (gr) { rez.textContent = T().greskaRec; rez.className = 'greska';
+    [...s.children].forEach((d, i) => d.classList.toggle('on', i % 2 === 0)); return; }
+  rez.className = '';
+  if (v === null) { rez.textContent = '—'; [...s.children].forEach(d => d.classList.remove('on')); return; }
+  rez.textContent = fmt(v);
+  const n = Math.min(4095, Math.round(Math.abs(v)));
+  [...s.children].forEach((d, i) => d.classList.toggle('on', (n >> (11-i)) & 1));
+}
+
+function aktiviraj(p) {
+  ['pTraka','pKontrola','pRacun','pMem','pIzlaz'].forEach(x => $(x).classList.remove('aktivna'));
+  if (p) $(p).classList.add('aktivna');
+}
+
+function dnevnik(por) {
+  const d = $('dnevnik');
+  [...d.children].forEach(c => c.classList.remove('nova'));
+  const p = document.createElement('div'); p.className = 'nova'; p.textContent = '▸ ' + por;
+  d.prepend(p);
+}
+
+// ===================== izvršavanje =====================
+function korak() {
+  if (S.zavrseno || S.greska) return;
+  if (S.pc >= S.tape.length) { zavrsi(); return; }
+  const ins = S.tape[S.pc], op = OPS[ins.ime], t = T();
+  const prikIme = ime(ins.ime) + (ins.arg !== null ? ' ' + ins.arg : '');
+  $('dekoder').innerHTML = t.dekod(prikIme, op.zuse, t.opisi[ins.ime]);
+  crtajReleje(true);
+
+  switch (ins.ime) {
+    case 'UČITAJ': {
+      aktiviraj('pMem');
+      const v = S.mem[ins.arg];
+      let reg;
+      if (S.nextLoad === 1) { S.r1 = v; S.nextLoad = 2; reg = 'R1'; crtajRegistre('regR1'); }
+      else { S.r2 = v; reg = 'R2'; crtajRegistre('regR2'); }
+      crtajMem(ins.arg);
+      dnevnik(`${ime('UČITAJ')} ${ins.arg}: ` + t.logUcitaj(ins.arg, fmt(v), reg));
+      break;
+    }
+    case 'SAČUVAJ': {
+      aktiviraj('pMem');
+      if (S.r1 === null) return prijaviGresku(t.greske.sacuvaj);
+      S.mem[ins.arg] = S.r1; crtajMem(ins.arg);
+      dnevnik(`${ime('SAČUVAJ')} ${ins.arg}: ` + t.logSacuvaj(fmt(S.r1), ins.arg));
+      S.r1 = null; S.r2 = null; S.nextLoad = 1; crtajRegistre();
+      break;
+    }
+    case 'SABERI': case 'ODUZMI': case 'POMNOŽI': case 'PODELI': {
+      aktiviraj('pRacun');
+      if (S.r1 === null || S.r2 === null) return prijaviGresku(t.greske.op(ime(ins.ime)));
+      if (ins.ime === 'PODELI' && S.r2 === 0) return prijaviGresku(t.greske.nula);
+      const a = S.r1, b = S.r2;
+      S.r1 = ins.ime === 'SABERI' ? a+b : ins.ime === 'ODUZMI' ? a-b : ins.ime === 'POMNOŽI' ? a*b : a/b;
+      S.r2 = null; S.nextLoad = 2; crtajRegistre('regR1');
+      const zn = { 'SABERI':'+','ODUZMI':'−','POMNOŽI':'×','PODELI':'÷' }[ins.ime];
+      dnevnik(`${ime(ins.ime)}: ` + t.logOp(fmt(a), zn, fmt(b), fmt(S.r1)));
+      break;
+    }
+    case 'KOREN': {
+      aktiviraj('pRacun');
+      if (S.r1 === null) return prijaviGresku(t.greske.op(ime('KOREN')));
+      if (S.r1 < 0) return prijaviGresku(t.greske.koren);
+      const a = S.r1; S.r1 = Math.sqrt(a); S.nextLoad = 2; crtajRegistre('regR1');
+      dnevnik(`${ime('KOREN')}: ` + t.logKoren(fmt(a), fmt(S.r1)));
+      break;
+    }
+    case 'PRIKAŽI': {
+      aktiviraj('pIzlaz');
+      if (S.r1 === null) return prijaviGresku(t.greske.prikazi);
+      crtajLampe(S.r1, false);
+      dnevnik(`${ime('PRIKAŽI')}: ` + t.logPrikazi(fmt(S.r1)));
+      break;
+    }
+  }
+  S.pc++;
+  crtajTraku();
+  if (S.pc >= S.tape.length) zavrsi();
+}
+
+function prijaviGresku(zasto) {
+  S.greska = true; zaustavi();
+  crtajLampe(null, true); aktiviraj('pIzlaz');
+  $('status').textContent = '⚠ ' + zasto;
+  dnevnik(T().greskaLog + zasto);
+}
+
+function zavrsi() {
+  S.zavrseno = true; zaustavi(); aktiviraj(null);
+  $('status').textContent = T().statusKraj;
+  dnevnik(T().kraj);
+  crtajTraku();
+}
+
+// ===================== kontrole =====================
+function ucitajProgram(txt, mem) {
+  zaustavi();
+  try { S.tape = parsiraj(txt); }
+  catch (e) { alert(T().parsGreska + e); return false; }
+  S.pc = 0; S.r1 = null; S.r2 = null; S.nextLoad = 1;
+  S.zavrseno = false; S.greska = false; S.skljoc = 0;
+  if (mem) S.mem = mem.slice();
+  $('dekoder').innerHTML = T().pocetak;
+  $('status').textContent = ''; $('dnevnik').innerHTML = '';
+  crtajTraku(); crtajRegistre(); crtajMem(); crtajReleje(false); crtajLampe(null, false);
+  aktiviraj(null);
+  return true;
+}
+
+function zaustavi() {
+  if (S.timer) { clearInterval(S.timer); S.timer = null; }
+  $('btnPokreni').textContent = T().btnPokreni;
+}
+
+$('btnKorak').addEventListener('click', () => { zaustavi(); korak(); });
+$('btnPokreni').addEventListener('click', () => {
+  if (S.timer) { zaustavi(); return; }
+  if (S.zavrseno || S.greska) {
+    const idx = +$('primeri').value;
+    ucitajProgram($('editor').value, $('editor').value === primerTekst(idx) ? PRIMERI_MEM[idx] : null);
+  }
+  $('btnPokreni').textContent = T().btnPauza;
+  S.timer = setInterval(korak, 900);
+});
+$('btnReset').addEventListener('click', () => {
+  const idx = +$('primeri').value;
+  $('editor').value = primerTekst(idx);
+  ucitajProgram(primerTekst(idx), PRIMERI_MEM[idx]);
+});
+$('btnUcitaj').addEventListener('click', () => ucitajProgram($('editor').value, null));
+$('primeri').addEventListener('change', () => {
+  const idx = +$('primeri').value;
+  $('editor').value = primerTekst(idx);
+  ucitajProgram(primerTekst(idx), PRIMERI_MEM[idx]);
+});
+
+// ===================== jezik =====================
+function primeniJezik() {
+  const t = T();
+  document.documentElement.lang = jezik;
+  $('tSub').textContent = t.sub;
+  $('tTrakaH').textContent = t.trakaH;       $('tipTraka').dataset.tip = t.trakaTip;
+  $('tKontrolaH').textContent = t.kontrolaH; $('tipKontrola').dataset.tip = t.kontrolaTip;
+  $('tRacunH').textContent = t.racunH;       $('tipRacun').dataset.tip = t.racunTip;
+  $('tRelejiH').textContent = t.relejiH;     $('tipReleji').dataset.tip = t.relejiTip;
+  $('tMemH').textContent = t.memH;           $('tipMem').dataset.tip = t.memTip;
+  $('tIzlazH').textContent = t.izlazH;       $('tipIzlaz').dataset.tip = t.izlazTip;
+  $('tEditorH').textContent = t.editorH;     $('tipEditor').dataset.tip = t.editorTip;
+  $('tDnevnikH').textContent = t.dnevnikH;
+  $('tFooter').textContent = t.footer;
+  $('btnUcitaj').textContent = t.btnUcitaj;  $('btnKorak').textContent = t.btnKorak;
+  $('btnPokreni').textContent = S.timer ? t.btnPauza : t.btnPokreni;
+  $('btnReset').textContent = t.btnReset;
+  [...$('primeri').options].forEach((o, i) => o.textContent = t.primeri[i]);
+  const I = IME[jezik];
+  $('tLegenda').innerHTML = `<b>${I['UČITAJ']} z</b> (Pr z) · <b>${I['SAČUVAJ']} z</b> (Ps z) · <b>${I['SABERI']}</b> (Ls1) · <b>${I['ODUZMI']}</b> (Ls2) · <b>${I['POMNOŽI']}</b> (Lm) · <b>${I['PODELI']}</b> (Li) · <b>${I['KOREN']}</b> (Lw) · <b>${I['PRIKAŽI']}</b> (Ld)`;
+  document.querySelectorAll('#brend button').forEach(b => b.classList.toggle('aktivan', b.dataset.j === jezik));
+}
+
+document.querySelectorAll('#brend button').forEach(b => b.addEventListener('click', () => {
+  jezik = b.dataset.j;
+  localStorage.setItem('z3jezik', jezik);
+  primeniJezik();
+  // promena jezika resetuje mašinu na tekući primer u novom jeziku
+  const idx = +$('primeri').value;
+  $('editor').value = primerTekst(idx);
+  ucitajProgram(primerTekst(idx), PRIMERI_MEM[idx]);
+}));
+
+// ===================== start =====================
+primeniJezik();
+$('editor').value = primerTekst(0);
+ucitajProgram(primerTekst(0), PRIMERI_MEM[0]);
+</script>
+</body>
+</html>
